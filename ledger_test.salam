@@ -1,0 +1,50 @@
+import testing
+include "ledger.salam"
+
+func test_aggregates_in_first_seen_order():
+    report := ledger.summarize("category\tamount\r\nCoffee\t0.10\r\nMetro\t2\r\nCoffee\t0.2\r\n\r\n")
+    testing.AssertEqStr(report.error, "")
+    testing.AssertEqInt(report.entries, 3)
+    testing.AssertEqStr(report.categories.Get(0), "Coffee")
+    testing.AssertEqStr(report.categories.Get(1), "Metro")
+    testing.AssertEqInt64(report.totals.Get("Coffee"), 30)
+    testing.AssertEqStr(ledger.format_amount(report.total), "2.30")
+end
+
+func test_header_only_and_zero_amount():
+    empty := ledger.summarize("category\tamount\n")
+    testing.AssertEqStr(empty.error, "")
+    testing.AssertEqInt(empty.entries, 0)
+    zero := ledger.summarize("category\tamount\nCoffee\t0.00\n")
+    testing.AssertEqStr(zero.error, "")
+    testing.AssertEqInt(zero.entries, 1)
+    testing.AssertEqStr(ledger.format_amount(zero.total), "0.00")
+end
+
+func test_rejects_malformed_amounts():
+    testing.AssertEqInt64(ledger.parse_amount("1.001"), -1)
+    testing.AssertEqInt64(ledger.parse_amount("1e3"), -1)
+    testing.AssertEqInt64(ledger.parse_amount("-5.00"), -1)
+    testing.AssertEqInt64(ledger.parse_amount(".50"), -1)
+    testing.AssertEqInt64(ledger.parse_amount("2."), -1)
+    testing.AssertEqInt64(ledger.parse_amount(""), -1)
+    testing.AssertEqInt64(ledger.parse_amount("999999999999999999999"), -1)
+end
+
+func test_reports_input_line():
+    wrong_header := ledger.summarize("price\n")
+    testing.AssertContains(wrong_header.error, "line 1")
+    wrong_amount := ledger.summarize("category\tamount\n\nTaxi\tbad\n")
+    testing.AssertContains(wrong_amount.error, "line 3")
+    wrong_columns := ledger.summarize("category\tamount\nTaxi\t4\textra\n")
+    testing.AssertContains(wrong_columns.error, "line 2")
+end
+
+func test_rejects_total_over_the_limit():
+    ledger_text := "category\tamount\nA\t9999999999.99\n"
+    max := ledger.summarize(ledger_text)
+    testing.AssertEqStr(max.error, "")
+    testing.AssertEqInt64(max.total, 999999999999 as i64)
+    over := ledger.summarize(ledger_text + "B\t0.01\n")
+    testing.AssertContains(over.error, "line 3: total exceeds")
+end

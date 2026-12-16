@@ -1,0 +1,30 @@
+import conv
+import os
+include "ledger.salam"
+
+func main(): int:
+    arguments := os.Args()
+    if arguments.Len() != 2:
+        println "Usage: pocket-ledger <expenses.tsv>"
+        ret 2
+    end
+
+    contents := os.ReadFile(arguments.Get(1))
+    if contents == "":
+        println "Error: the ledger is empty or could not be read"
+        ret 1
+    end
+
+    report := ledger.summarize(contents)
+    if report.error != "":
+        println "Error: " + report.error
+        ret 1
+    end
+
+    each category in report.categories:
+        println category + "\t" + ledger.format_amount(report.totals.Get(category))
+    end
+    println "Total\t" + ledger.format_amount(report.total)
+    println "Entries\t" + conv.FormatInt(report.entries as i64)
+    ret 0
+end

@@ -1,0 +1,81 @@
+import conv
+
+const MAX_TOTAL := 999999999999 as i64
+
+pub struct Report:
+    pub categories: Vector<str> = Vector {}
+    pub totals: HashMap<str, i64> = HashMap {}
+    pub total: i64 = 0
+    pub entries: int = 0
+    pub error: str = ""
+end
+
+func ascii_digits(value: str): bool:
+    if value == "": ret false end
+    each digit in value:
+        if digit < "0" or digit > "9": ret false end
+    end
+    ret true
+end
+
+pub func parse_amount(value: str): i64:
+    parts := value.Split(".")
+    if parts.Len() > 2: ret -1 end
+
+    whole := parts.Get(0)
+    if not ascii_digits(whole): ret -1 end
+    units := conv.ParseIntOr(whole, -1)
+    if units < 0 or units > MAX_TOTAL / 100: ret -1 end
+
+    mut cents := 0 as i64
+    if parts.Len() == 2:
+        fraction := parts.Get(1)
+        if fraction.Len() > 2 or not ascii_digits(fraction): ret -1 end
+        cents = conv.ParseIntOr(fraction, -1)
+        if fraction.Len() == 1: cents *= 10 end
+    end
+    ret units * 100 + cents
+end
+
+pub func format_amount(cents: i64): str:
+    units := conv.FormatInt(cents / 100)
+    remainder := cents % 100
+    if remainder < 10: ret units + ".0" + conv.FormatInt(remainder) end
+    ret units + "." + conv.FormatInt(remainder)
+end
+
+pub func summarize(contents: str): Report:
+    lines := contents.Split("\n")
+    mut report := Report {}
+    if lines.Get(0).Trim() != "category\tamount":
+        report.error = "line 1: expected a tab-separated category and amount header"
+        ret report
+    end
+
+    repeat lines.Len() - 1 in offset:
+        row := lines.Get(offset + 1)
+        if row.Trim() == "": continue end
+        fields := row.Split("\t")
+        context := "line " + conv.FormatInt((offset + 2) as i64) + ": "
+        if fields.Len() != 2:
+            report.error = context + "expected a category and amount separated by one tab"
+            ret report
+        end
+
+        category := fields.Get(0).Trim()
+        cents := parse_amount(fields.Get(1).Trim())
+        if category == "" or cents < 0:
+            report.error = context + "expected a category and a nonnegative decimal amount"
+            ret report
+        end
+        if cents > MAX_TOTAL - report.total:
+            report.error = context + "total exceeds " + format_amount(MAX_TOTAL)
+            ret report
+        end
+        if not report.totals.Has(category): report.categories.Push(category) end
+        report.totals.Put(category, report.totals.Get(category) + cents)
+        report.total += cents
+        report.entries++
+    end
+    ret report
+end
